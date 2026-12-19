@@ -1,0 +1,16 @@
+{
+  "name": "calm-breath",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@smartspectra/node-sdk": "^3.5.0"
+  }
+}

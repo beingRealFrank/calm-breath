@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calm Breath</title>
+<style>
+ body{margin:0;background:#0e1a2b;color:#eaf2ff;font-family:-apple-system,Helvetica,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh}
+ main{max-width:720px;width:100%;padding:28px;box-sizing:border-box;text-align:center}
+ h1{margin:6px 0 4px;font-size:34px} p{color:#b9cbe6;line-height:1.5}
+ button{font-size:20px;padding:14px 28px;border-radius:12px;border:0;background:#4f9dff;color:#04132b;cursor:pointer;margin:8px}
+ button.secondary{background:#26364f;color:#eaf2ff}
+ #consent{background:#16263d;border-radius:16px;padding:20px;text-align:left}
+ #app{display:none} #orb{width:220px;height:220px;border-radius:50%;margin:22px auto;background:radial-gradient(circle,#7fd0ff,#2f6fd6);transition:transform 4s ease-in-out}
+ .row{display:flex;gap:14px;justify-content:center;flex-wrap:wrap} .card{background:#16263d;border-radius:14px;padding:14px 20px;min-width:150px}
+ .big{font-size:40px;font-weight:700} .lbl{color:#9bb3d4;font-size:14px} #hint{min-height:24px;color:#ffd27f} #msg{font-size:22px;margin:14px 0}
+ canvas{background:#16263d;border-radius:14px;width:100%;height:120px} .sim{color:#ff8f8f;font-weight:700}
+</style>
+<main>
+ <h1>Calm Breath</h1>
+ <p>Slow your breathing with a pacer and watch your own pulse and breathing rate respond, live, from your webcam.</p>
+ <section id="consent">
+  <b>Camera consent and data handling</b>
+  <ul>
+   <li>Pressing Start opens your camera. Your face video is processed by the Presage SmartSpectra SDK to estimate pulse and breathing rate.</li>
+   <li>This app does not record, store or upload video or readings. Numbers exist only on this page while it is open.</li>
+   <li>The SDK sends anonymous usage telemetry (session summaries, device readiness) unless disabled; no raw video or vitals values are sent.</li>
+   <li>This is a wellness aid, not a medical device. It does not diagnose or treat anything. If you feel unwell, stop and seek care.</li>
+  </ul>
+  <label><input type="checkbox" id="ok"> I understand and consent to camera use.</label><br>
+  <button id="start" disabled>Start</button>
+ </section>
+ <section id="app">
+  <div id="orb"></div><div id="msg">Breathe in…</div><div id="hint"></div>
+  <div class="row"><div class="card"><div class="big" id="pulse">–</div><div class="lbl">pulse (bpm)</div></div>
+   <div class="card"><div class="big" id="br">–</div><div class="lbl">breaths / min</div></div>
+   <div class="card"><div class="big" id="sync">–</div><div class="lbl">calm score</div></div></div>
+  <p>Goal: about 6 breaths per minute (in for 4 s, out for 6 s). Calm score rises as your breathing rate approaches it.</p>
+  <canvas id="chart" width="680" height="120"></canvas><div id="simflag"></div>
+  <button class="secondary" id="stop">Stop camera</button>
+ </section>
+</main>
+<script>
+const $ = (i) => document.getElementById(i);
+$('ok').onchange = () => $('start').disabled = !$('ok').checked;
+const series = [];
+$('start').onclick = async () => { const r = await fetch('/start', { method: 'POST' }); if (!r.ok) { $('hint').textContent = await r.text(); } $('consent').style.display = 'none'; $('app').style.display = 'block'; pacer(); };
+$('stop').onclick = async () => { await fetch('/stop', { method: 'POST' }); location.reload(); };
+function pacer() { let inhale = true; const orb = $('orb'); const tick = () => { orb.style.transitionDuration = inhale ? '4s' : '6s'; orb.style.transform = inhale ? 'scale(1.35)' : 'scale(0.8)'; $('msg').textContent = inhale ? 'Breathe in…' : 'Breathe out…'; setTimeout(() => { inhale = !inhale; tick(); }, inhale ? 4000 : 6000); }; tick(); }
+function draw() { const c = $('chart'), g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.strokeStyle = '#4f9dff'; g.lineWidth = 3; g.beginPath(); series.forEach((v, i) => { const x = i / 120 * c.width, y = c.height - (Math.min(24, v) / 24) * c.height; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); g.fillStyle = '#7fd0ff55'; const gy = c.height - (6 / 24) * c.height; g.fillRect(0, gy - 2, c.width, 4); }
+new EventSource('/events').onmessage = (e) => { const m = JSON.parse(e.data);
+  if (m.type === 'metrics') { if (m.pulse != null) $('pulse').textContent = Math.round(m.pulse); if (m.breathing != null) { $('br').textContent = m.breathing.toFixed(1); series.push(m.breathing); if (series.length > 120) series.shift(); const score = Math.max(0, Math.round(100 - Math.abs(m.breathing - 6) * 12)); $('sync').textContent = score; draw(); } if (m.simulated) $('simflag').innerHTML = '<p class="sim">SIMULATED numbers (UI test mode)</p>'; }
+  if (m.type === 'hint') $('hint').textContent = m.hint || ''; if (m.type === 'error') $('hint').textContent = 'Error: ' + m.message; };
+</script>
